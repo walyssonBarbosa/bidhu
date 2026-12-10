@@ -1,103 +1,104 @@
+"""Django settings for the BIDHU project.
+
+Secrets and deployment options come from environment variables so that
+nothing sensitive lives in the repository.
 """
-Django settings for bigdhu project.
-
-For more information on this file, see
-https://docs.djangoproject.com/en/1.7/topics/settings/
-
-For the full list of settings and their values, see
-https://docs.djangoproject.com/en/1.7/ref/settings/
-"""
-
-# Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 import os
-BASE_DIR = os.path.dirname(os.path.dirname(__file__))
+from pathlib import Path
 
+from django.core.management.utils import get_random_secret_key
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/1.7/howto/deployment/checklist/
+BASE_DIR = Path(__file__).resolve().parent.parent
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'k*s292fkisqy(#8&-%36hwr47#!8@setk0jm*_9m0knaas*d0o'
+DEBUG = os.environ.get("BIDHU_DEBUG", "1") == "1"
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+SECRET_KEY = os.environ.get("BIDHU_SECRET_KEY", "")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise RuntimeError("Set BIDHU_SECRET_KEY when BIDHU_DEBUG=0.")
+    # Development only: a throwaway key per process.
+    SECRET_KEY = get_random_secret_key()
 
-TEMPLATE_DEBUG = True
+ALLOWED_HOSTS = [h for h in os.environ.get("BIDHU_ALLOWED_HOSTS", "").split(",") if h]
 
-TEMPLATE_DIRS = (
-	os.path.join(BASE_DIR, 'templates'),
-)
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "core",
+]
 
-STATIC_URL = '/static/'
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
 
-STATICFILES_DIRS = (
-    os.path.join(BASE_DIR, "static"),
-)
+ROOT_URLCONF = "conf.urls"
+WSGI_APPLICATION = "wsgi.application"
 
-MEDIA_ROOT = 'media/'
-
-ALLOWED_HOSTS = []
-
-
-# Application definition
-
-INSTALLED_APPS = (
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
-    'django.contrib.sessions',
-    'django.contrib.messages',
-    'django.contrib.staticfiles',
-	'chartit',
-	'core',
-)
-
-MIDDLEWARE_CLASSES = (
-    'django.contrib.sessions.middleware.SessionMiddleware',
-    'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
-    'django.contrib.auth.middleware.AuthenticationMiddleware',
-    'django.contrib.auth.middleware.SessionAuthenticationMiddleware',
-    'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
-)
-
-ROOT_URLCONF = 'conf.urls'
-
-WSGI_APPLICATION = 'wsgi.application'
-
-
-# Database
-# https://docs.djangoproject.com/en/1.7/ref/settings/#databases
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': os.path.join(BASE_DIR, 'db.sqlite3'),
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
     }
 }
+DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
 
-# Internationalization
-# https://docs.djangoproject.com/en/1.7/topics/i18n/
-
-LANGUAGE_CODE = 'en-us'
-
-TIME_ZONE = 'UTC'
-
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
 USE_I18N = True
-
-USE_L10N = True
-
 USE_TZ = True
 
+STATIC_URL = "/static/"
+STATICFILES_DIRS = [BASE_DIR / "static"]
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/1.7/howto/static-files/
-
-STATIC_URL = '/static/'
-
+# Contact form. Without BIDHU_EMAIL_HOST_USER, messages go to the console.
+EMAIL_HOST = os.environ.get("BIDHU_EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.environ.get("BIDHU_EMAIL_PORT", "587"))
 EMAIL_USE_TLS = True
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_HOST_USER = 'your_email'
-EMAIL_HOST_PASSWORD = 'your_password'
-EMAIL_PORT = 587 #587 port is used by gmail server
+EMAIL_HOST_USER = os.environ.get("BIDHU_EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("BIDHU_EMAIL_HOST_PASSWORD", "")
+CONTACT_EMAIL = os.environ.get("BIDHU_CONTACT_EMAIL", EMAIL_HOST_USER)
+if not EMAIL_HOST_USER:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+# SDSS SkyServer endpoints (override to point at another data release).
+SDSS_SQL_URL = os.environ.get(
+    "BIDHU_SDSS_SQL_URL",
+    "https://skyserver.sdss.org/dr18/SkyServerWS/SearchTools/SqlSearch",
+)
+SDSS_IMG_URL = os.environ.get(
+    "BIDHU_SDSS_IMG_URL",
+    "https://skyserver.sdss.org/dr18/SkyServerWS/ImgCutout/getjpeg",
+)
+SDSS_TIMEOUT = 120  # seconds
+
+# Pair detection threshold, in arcseconds (1 arcminute, as in the monograph).
+PAIR_MAX_SEPARATION_ARCSEC = float(os.environ.get("BIDHU_MAX_SEP_ARCSEC", "60"))
+
+# Largest catalogue accepted by the import form, in bytes.
+MAX_CATALOG_BYTES = 100 * 1024 * 1024

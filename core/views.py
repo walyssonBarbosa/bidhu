@@ -1,180 +1,175 @@
-# coding:utf-8
-from chartit import DataPool, Chart
-from django.core.mail import EmailMessage
-from django.db.models import Max, Min
-from django.http import HttpResponseRedirect, HttpResponse
-from django.shortcuts import redirect, render, render_to_response, get_object_or_404
-from django.template import RequestContext, Context
-from django.template.loader import get_template
-from itertools import combinations
-import csv, math, json
+import csv
 
-from scripts.sqlcl import query
-from models import Galaxy, Pair
-from forms import ImportDataForm, ContactForm
-from conf.settings import EMAIL_HOST_USER
+from django.conf import settings
+from django.core.mail import EmailMessage
+from django.core.paginator import Paginator
+from django.db.models import Max, Min
+from django.http import Http404, StreamingHttpResponse
+from django.shortcuts import get_object_or_404, render
+from django.template.loader import render_to_string
+from django.views.decorators.http import require_http_methods
+
+from .forms import ContactForm, ImportDataForm
+from .models import Galaxy, Pair
+from .sdss import SDSSError, run_query
+from .services import detect_pairs, parse_catalog, save_galaxies
+
+PAGE_SIZE = 100
+
 
 def home(request):
-	return render_to_response("index.html")
-	
-def about(request):	
-	return render_to_response("about.html")
-	
-def contact(request):	
-	form_class = ContactForm
-	if request.method == 'POST':
-		form = form_class(data=request.POST)
-		if form.is_valid():
-			contact_name = request.POST.get('contact_name', '')
-			contact_email = request.POST.get('contact_email', '')
-			form_content = request.POST.get('content', '')			
-			template = get_template('contact_template.txt')
-			context = Context({
-				'contact_name': contact_name,
-				'contact_email': contact_email,
-				'form_content': form_content,})
-			content = template.render(context)			
-			email = EmailMessage(
-				"New message - BIDHU",
-				content,				
-				to=['project_email'],
-				headers = {'Reply-To': contact_email }
-			)
-			try:
-				email.send()
-				return render(request, "contact.html", {'message': 'success'}, context_instance=RequestContext(request))
-			except:
-				return render(request, "contact.html", {'message': 'error'}, context_instance=RequestContext(request))
-	return render(request, "contact.html", {'form': form_class, 'message': 'neutral'}, context_instance=RequestContext(request))
-	
-def calculate_distance(g1, g2):        
-	return math.acos(math.sin(math.radians(g1.dec)) * math.sin(math.radians(g2.dec)) + math.cos(math.radians(g1.dec)) * math.cos(math.radians(g2.dec)) * math.cos(math.radians(g2.ra) - math.radians(g1.ra)))
-	
-def import_data(request):
-	galaxies = []
-	pairs = []
-	if request.method == "POST":
-		form = request.POST['options']					
-		if 'mode' not in request.POST or request.POST['mode'] != 'on':
-			for gs in request.FILES['file'].chunks():
-				gs = gs.split("\r\n")
-				for g in gs:
-					line = g.split(',')
-					if len(line) == 3:
-						galaxy, created = Galaxy.objects.get_or_create(obj_id=int(line[0]), ra=float(line[1]), dec=float(line[2]))
-						if created:
-							galaxies.append(galaxy)
-		else:
-			sql_result = query(request.POST['sql']).read().split('\n')[2:-1]
-			for line in sql_result:
-				line = line.split(',')
-				galaxy, created = Galaxy.objects.get_or_create(obj_id=int(line[0]), ra=float(line[1]), dec=float(line[2]))
-				if created:
-					galaxies.append(galaxy)
-		if form == 'impchec':
-			for g in combinations(galaxies, 2):
-				distance = calculate_distance(g[0], g[1])
-				if distance <= 0.000290888209:					
-					pair, created = Pair.objects.get_or_create(obj_one=g[0], obj_two=g[1], distance=distance)
-					if created:
-						pairs.append(pair)
-	else:
-		form = ImportDataForm()
-	return render(request, "import_data.html", {'galaxies': len(galaxies), 'pairs': len(pairs), 'form': form}, context_instance=RequestContext(request))
-	
-def check(request):
-	galaxies = Galaxy.objects.all()
-	if galaxies.count():
-		pairs = []
-		for g in combinations(galaxies, 2):
-					distance = calculate_distance(g[0], g[1])
-					if distance <= 0.000290888209:					
-						pair, created = Pair.objects.get_or_create(obj_one=g[0], obj_two=g[1], distance=distance)
-						if created:
-							pairs.append(pair)
-		return render_to_response("check.html", {'pairs': len(pairs)})
-	return render_to_response("check.html", {'pairs': -1})
+    return render(request, "index.html")
 
-def download(request, output_type):
-	response = HttpResponse(content_type='text/csv')
-	response['Content-Disposition'] = 'attachment; filename="catalog_{}.csv"'.format(output_type)
-	writer = csv.writer(response)
-	if output_type == 'pairs':
-		pairs = Pair.objects.all()
-		if pairs:
-			writer.writerow(['obj1', 'ra1', 'dec1', 'obj2', 'ra2', 'dec2', 'separacao'])
-			for pair in pairs:
-				writer.writerow([str(pair.obj_one.obj_id), str(pair.obj_one.ra), str(pair.obj_one.dec), str(pair.obj_two.obj_id), str(pair.obj_two.ra), str(pair.obj_two.dec), str(pair.distance)])
-		else:
-			writer.writerow(["No pair present in the database!"])		
-	else:
-		galaxies = Galaxy.objects.all()
-		if galaxies:
-			writer.writerow(['objId', 'ra', 'dec'])
-			for galaxy in galaxies:
-				writer.writerow([str(galaxy.obj_id), str(galaxy.ra), str(galaxy.dec)])
-		else:
-			writer.writerow(["No galaxy present in the database!"])		
-	return response
-	
-type_dict = {'pairs': [Pair, 0], 'galaxies': [Galaxy, 1]}
-def view(request, view_type):
-	view_type = view_type.split('_')		
-	if len(view_type) > 1:		
-		ini = int(view_type[1])
-		lim = ini + 100
-	else:
-		ini = 0
-		lim = 100
-	objects = type_dict[view_type[0]][0].objects.all()		
-	if len(objects) < lim:			
-		lim = -1
-		objects = objects[ini:]		
-	else:
-		objects = objects[ini:lim]
-	return render_to_response("table.html", {'objects': objects, 'type':  type_dict[view_type[0]][1], 'lim': lim})
+
+def about(request):
+    return render(request, "about.html")
+
+
+@require_http_methods(["GET", "POST"])
+def contact(request):
+    if request.method != "POST":
+        return render(request, "contact.html", {"form": ContactForm(), "message": "neutral"})
+    form = ContactForm(request.POST)
+    if not form.is_valid():
+        return render(request, "contact.html", {"form": form, "message": "neutral"})
+    body = render_to_string("contact_template.txt", form.cleaned_data)
+    email = EmailMessage(
+        "New message - BIDHU",
+        body,
+        to=[settings.CONTACT_EMAIL],
+        reply_to=[form.cleaned_data["contact_email"]],
+    )
+    try:
+        # send() returns 0 when there is no recipient (BIDHU_CONTACT_EMAIL unset).
+        sent = email.send()
+    except Exception:  # SMTP and network failures are shown to the visitor
+        sent = 0
+    return render(request, "contact.html", {"message": "success" if sent else "error"})
+
+
+@require_http_methods(["GET", "POST"])
+def import_data(request):
+    if request.method != "POST":
+        return render(request, "import_data.html", {"form": ImportDataForm()})
+    form = ImportDataForm(request.POST, request.FILES)
+    if not form.is_valid():
+        return render(request, "import_data.html", {"form": form})
+
+    if form.cleaned_data["source"] == "csv":
+        text = form.cleaned_data["file"].read().decode("utf-8", errors="replace")
+    else:
+        try:
+            text = run_query(form.cleaned_data["sql"])
+        except SDSSError as exc:
+            form.add_error("sql", str(exc))
+            return render(request, "import_data.html", {"form": form})
+
+    rows, skipped = parse_catalog(text)
+    if not rows:
+        form.add_error(None, "No valid 'objID,ra,dec' line was found in the data.")
+        return render(request, "import_data.html", {"form": form})
+
+    context = {
+        "done": True,
+        "galaxies": save_galaxies(rows),
+        "read": len(rows),
+        "skipped": skipped,
+        "checked": form.cleaned_data["options"] == "impchec",
+    }
+    if context["checked"]:
+        context["pairs"] = detect_pairs()
+    return render(request, "import_data.html", context)
+
+
+@require_http_methods(["GET", "POST"])
+def check(request):
+    total = Galaxy.objects.count()
+    if request.method != "POST":
+        return render(request, "check.html", {"total": total})
+    return render(request, "check.html", {"total": total, "done": True, "pairs": detect_pairs()})
+
+
+class _Echo:
+    def write(self, value):
+        return value
+
+
+def _pair_rows():
+    yield ["obj1", "ra1", "dec1", "obj2", "ra2", "dec2", "separacao"]
+    for p in Pair.objects.select_related("obj_one", "obj_two").iterator(chunk_size=2000):
+        yield [
+            p.obj_one.obj_id, repr(p.obj_one.ra), repr(p.obj_one.dec),
+            p.obj_two.obj_id, repr(p.obj_two.ra), repr(p.obj_two.dec),
+            repr(p.distance),
+        ]
+
+
+def _galaxy_rows():
+    yield ["objId", "ra", "dec"]
+    for obj_id, ra, dec in Galaxy.objects.values_list("obj_id", "ra", "dec").iterator(chunk_size=2000):
+        yield [obj_id, repr(ra), repr(dec)]
+
+
+EXPORTS = {"pairs": _pair_rows, "galaxies": _galaxy_rows}
+
+
+def download(request, kind):
+    if kind not in EXPORTS:
+        raise Http404
+    writer = csv.writer(_Echo())
+    response = StreamingHttpResponse(
+        (writer.writerow(row) for row in EXPORTS[kind]()), content_type="text/csv"
+    )
+    response["Content-Disposition"] = f'attachment; filename="catalog_{kind}.csv"'
+    return response
+
+
+def view(request, kind):
+    if kind == "galaxies":
+        queryset = Galaxy.objects.all()
+    elif kind == "pairs":
+        queryset = Pair.objects.select_related("obj_one", "obj_two")
+    else:
+        raise Http404
+    page = Paginator(queryset, PAGE_SIZE).get_page(request.GET.get("page"))
+    return render(request, "table.html", {"kind": kind, "page": page})
+
 
 def display_galaxy(request, obj_id):
-	galaxy = get_object_or_404(Galaxy, obj_id=obj_id)
-	return render_to_response("display.html", {'galaxy': galaxy})
-	
-def display_pair(request, id):
-	pair = get_object_or_404(Pair, id=id)
-	return render_to_response("display.html", {'pair': pair})
-	
+    galaxy = get_object_or_404(Galaxy, obj_id=obj_id)
+    return render(request, "display.html", {"galaxy": galaxy, "img_url": settings.SDSS_IMG_URL})
+
+
+def display_pair(request, pk):
+    pair = get_object_or_404(Pair.objects.select_related("obj_one", "obj_two"), pk=pk)
+    ra, dec = pair.center
+    return render(
+        request,
+        "display.html",
+        {"pair": pair, "center_ra": ra, "center_dec": dec, "img_url": settings.SDSS_IMG_URL},
+    )
+
+
 def display_chart(request):
-	galaxies = Galaxy.objects.all()
-	if galaxies.count():
-		coord_values = {'ra': {} , 'dec': {}}
-		for coord in ['ra', 'dec']:		
-			coord_values[coord]['min'] = galaxies.aggregate(Min(coord))[coord+'__min']
-			coord_values[coord]['max'] = galaxies.aggregate(Max(coord))[coord+'__max']
-		pairs = Pair.objects.all()
-		are_pairs = []
-		for pair in pairs:
-			if pair.obj_one not in are_pairs:
-				are_pairs.append(pair.obj_one)
-			if pair.obj_two not in are_pairs:
-				are_pairs.append(pair.obj_two)	
-		all_objects = {
-			'galaxies': {
-				'obj_id_list': [],
-				'ra_list': [],
-				'dec_list': []}, 
-			'pairs': {
-				'obj_id_list': [],
-				'ra_list': [],
-				'dec_list': []}}			
-		for galaxy in galaxies:
-			if galaxy not in are_pairs:
-				all_objects['galaxies']['obj_id_list'].append(str(galaxy.obj_id))
-				all_objects['galaxies']['ra_list'].append(galaxy.ra)
-				all_objects['galaxies']['dec_list'].append(galaxy.dec)	
-		for galaxy in are_pairs:
-			all_objects['pairs']['obj_id_list'].append(str(galaxy.obj_id))
-			all_objects['pairs']['ra_list'].append(galaxy.ra)
-			all_objects['pairs']['dec_list'].append(galaxy.dec)
-		all_objects['galaxies']['obj_id_list'] = json.dumps(all_objects['galaxies']['obj_id_list'])
-		all_objects['pairs']['obj_id_list'] = json.dumps(all_objects['pairs']['obj_id_list'])
-		return render_to_response('statistics.html',{'all_objects': all_objects, 'coord_values': coord_values})
-	return render_to_response('statistics.html',{'all_objects': [], 'coord_values': []})
+    total = Galaxy.objects.count()
+    if not total:
+        return render(request, "statistics.html", {"empty": True})
+    in_pair = set(Pair.objects.values_list("obj_one_id", flat=True))
+    in_pair.update(Pair.objects.values_list("obj_two_id", flat=True))
+    series = {
+        "galaxies": {"ids": [], "ra": [], "dec": []},
+        "pairs": {"ids": [], "ra": [], "dec": []},
+    }
+    for pk, obj_id, ra, dec in Galaxy.objects.values_list("id", "obj_id", "ra", "dec").iterator():
+        target = series["pairs" if pk in in_pair else "galaxies"]
+        target["ids"].append(str(obj_id))
+        target["ra"].append(ra)
+        target["dec"].append(dec)
+    series["range"] = Galaxy.objects.aggregate(
+        ra_min=Min("ra"), ra_max=Max("ra"), dec_min=Min("dec"), dec_max=Max("dec")
+    )
+    return render(
+        request,
+        "statistics.html",
+        {"series": series, "total_galaxies": total, "total_pairs": Pair.objects.count()},
+    )

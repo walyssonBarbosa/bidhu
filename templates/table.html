@@ -1,74 +1,62 @@
 {% extends "base.html" %}
 
-{% load core_tags %}
-
 {% block content %}
 
-	{% if type == 1 %}		
-		<h1 class="page-header text-center">Galaxy Table<a href="{% url 'download' 'galaxies' %}"><i class="fa fa-download fa-fw"></i></a></h1>		
-		{% if lim < 100 %}
-		<div style="float:left"><a href="{% url 'view' lim|url_string:'galaxies' %}"><i class="fa fa-arrow-left fa-fw"></i></a></div>
-		{% elif lim > 100 %}
-		<div style="float:left"><a href="{% url 'view' lim|url_string_before:'galaxies' %}"><i class="fa fa-arrow-left fa-fw"></i></a></div>
-		<div style="float:right"><a href="{% url 'view' lim|url_string_after:'galaxies' %}"><i class="fa fa-arrow-right fa-fw"></i></a></div>
-		{% else %}
-		<div style="float:right"><a href="{% url 'view' lim|url_string_after:'galaxies' %}"><i class="fa fa-arrow-right fa-fw"></i></a></div>
-		{% endif %}
-		<div class="table-responsinve">
-			<table class="table">
-				<thead>
-					<tr>
-						<th>ID</th>
-						<th>Right Ascension</th>
-						<th>Declination</th>
-					</tr>
-				</thead>
-				<tbody>
-				{% for galaxy in objects %}
-					<tr>
-						<th><a href="{% url 'display_galaxy' galaxy.obj_id %}">{{galaxy.obj_id}}</a></th>
-						<th>{{galaxy.ra}}</th>
-						<th>{{galaxy.dec}}</th>
-					</tr>					
-				{% endfor %}
-				</tbody>
-			</table>
-		</div>			
-	{% elif type == 0 %}				
-		<h1 class="page-header text-center">Pair Table<a href="{% url 'download' 'pairs' %}"><i class="fa fa-download fa-fw"></i></a></h1>		
-		{% if lim < 100 %}
-		<div style="float:left"><a href="{% url 'view' lim|url_string:'pairs' %}"><i class="fa fa-arrow-left fa-fw"></i></a></div>
-		{% elif lim > 100 %}
-		<div style="float:left"><a href="{% url 'view' lim|url_string_before:'pairs' %}"><i class="fa fa-arrow-left fa-fw"></i></a></div>
-		<div style="float:right"><a href="{% url 'view' lim|url_string_after:'pairs' %}"><i class="fa fa-arrow-right fa-fw"></i></a></div>
-		{% else %}
-		<div style="float:right"><a href="{% url 'view' lim|url_string_after:'pairs' %}"><i class="fa fa-arrow-right fa-fw"></i></a></div>
-		{% endif %}
-		<div class="table-responsinve">
-			<table class="table">
-				<thead>
-					<tr>
-						<th>ID</th>
-						<th>OBJ01</th>
-						<th>OBJ02</th>
-						<th>Angular Separation</th>
-					</tr>
-				</thead>
-				<tbody>
-				{% for pair in objects %}
-					<tr>
-						<th><a href="{% url 'display_pair' pair.id %}">{{pair.id}}</th>
-						<th><a href="{% url 'display_galaxy' pair.obj_one.obj_id %}">{{pair.obj_one}}</a></th>
-						<th><a href="{% url 'display_galaxy' pair.obj_two.obj_id %}">{{pair.obj_two}}</a></th>
-						<th>{{pair.distance}}</th>
-					</tr>
-				{% endfor %}
-				</tbody>
-			</table>
-		</div>
-	{% else %}
-		<h1 class="page-header text-center">Empty Database</h1>
-		<p>Database is empty.</p>
-	{% endif %}
-	
+    <h1 class="page-header text-center">{% if kind == 'galaxies' %}Galaxy Table{% else %}Pair Table{% endif %}<a href="{% url 'download' kind %}"><i class="fa fa-download fa-fw"></i></a></h1>
+
+    {% if not page.paginator.count %}
+        <p>Database is empty.</p>
+    {% else %}
+        {% if page.has_previous %}
+        <div style="float:left"><a href="?page={{ page.previous_page_number }}"><i class="fa fa-arrow-left fa-fw"></i></a></div>
+        {% endif %}
+        {% if page.has_next %}
+        <div style="float:right"><a href="?page={{ page.next_page_number }}"><i class="fa fa-arrow-right fa-fw"></i></a></div>
+        {% endif %}
+        <p class="text-center">Page {{ page.number }} of {{ page.paginator.num_pages }} ({{ page.paginator.count }} in total)</p>
+        <div class="table-responsive">
+            <table class="table">
+            {% if kind == 'galaxies' %}
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Right Ascension (deg)</th>
+                        <th>Declination (deg)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for galaxy in page %}
+                    <tr>
+                        <td><a href="{% url 'display_galaxy' galaxy.obj_id %}">{{ galaxy.obj_id }}</a></td>
+                        <td>{{ galaxy.ra }}</td>
+                        <td>{{ galaxy.dec }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            {% else %}
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>OBJ01</th>
+                        <th>OBJ02</th>
+                        <th>Angular Separation (arcsec)</th>
+                        <th>Angular Separation (rad)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for pair in page %}
+                    <tr>
+                        <td><a href="{% url 'display_pair' pair.id %}">{{ pair.id }}</a></td>
+                        <td><a href="{% url 'display_galaxy' pair.obj_one.obj_id %}">{{ pair.obj_one }}</a></td>
+                        <td><a href="{% url 'display_galaxy' pair.obj_two.obj_id %}">{{ pair.obj_two }}</a></td>
+                        <td>{{ pair.separation_arcsec|floatformat:2 }}</td>
+                        <td>{{ pair.distance }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            {% endif %}
+            </table>
+        </div>
+    {% endif %}
+
 {% endblock %}

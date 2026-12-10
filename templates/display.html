@@ -1,11 +1,9 @@
 {% extends "base.html" %}
 
-{% load core_tags %}
-
 {% block extra-header %}
 
-<style>	
-	section {        
+<style>
+    section {
         position: absolute;
         top: 100%;
         left: 50%;
@@ -16,42 +14,46 @@
 {% endblock %}
 
 {% block content %}
-	{% if galaxy %}
-		<h1 class="page-header text-center"> Galaxy {{galaxy.obj_id}} </h1>
-		<section class="col-lg-6">
-			<table class="table">
-					<tr>
-						<th>ra:</th>
-						<td>{{galaxy.ra}}</td>
-					</tr>
-					<tr>
-						<th>dec:</th>
-						<td>{{galaxy.dec}}</td>
-					</tr>
-			</table>
-			
-			<br />	
-			
-			<img src="http://skyservice.pha.jhu.edu/DR10/ImgCutout/getjpeg.aspx?ra={{galaxy.ra}}&dec={{galaxy.dec}}&scale=4&width=448&height=448&opt=&query=" height="448" width="448" />
-		</section>
-	{% else %}
-		<h1 class="page-header text-center"> Pair {{pair.id}} </h1>
-		<section class="col-lg-6">
-			<table class="table">
-					<tr>
-						<th>Object 01:</th>
-						<td><a href="{% url 'display_galaxy' pair.obj_one.obj_id %}">{{pair.obj_one}}</a></td>
-					</tr>
-					<tr>
-						<th>Object 02:</th>
-						<td><a href="{% url 'display_galaxy' pair.obj_two.obj_id %}">{{pair.obj_two}}</a></td>
-					</tr>
-			</table>
-			
-			<br />						
-			
-			<img src="http://skyservice.pha.jhu.edu/DR10/ImgCutout/getjpeg.aspx?{{pair|coordinates}}&scale=0.25&width=448&height=448&opt=&query=" height="448" width="448" />
-		</section>
-	{% endif %}
+    {% if galaxy %}
+        <h1 class="page-header text-center"> Galaxy {{ galaxy.obj_id }} </h1>
+        <section class="col-lg-6">
+            <table class="table">
+                <tr>
+                    <th>ra:</th>
+                    <td>{{ galaxy.ra }}</td>
+                </tr>
+                <tr>
+                    <th>dec:</th>
+                    <td>{{ galaxy.dec }}</td>
+                </tr>
+            </table>
+
+            <br />
+
+            <img src="{{ img_url }}?ra={{ galaxy.ra|stringformat:'r' }}&amp;dec={{ galaxy.dec|stringformat:'r' }}&amp;scale=4&amp;width=448&amp;height=448" height="448" width="448" alt="SDSS image of galaxy {{ galaxy.obj_id }}" />
+        </section>
+    {% else %}
+        <h1 class="page-header text-center"> Pair {{ pair.id }} </h1>
+        <section class="col-lg-6">
+            <table class="table">
+                <tr>
+                    <th>Object 01:</th>
+                    <td><a href="{% url 'display_galaxy' pair.obj_one.obj_id %}">{{ pair.obj_one }}</a></td>
+                </tr>
+                <tr>
+                    <th>Object 02:</th>
+                    <td><a href="{% url 'display_galaxy' pair.obj_two.obj_id %}">{{ pair.obj_two }}</a></td>
+                </tr>
+                <tr>
+                    <th>Angular separation:</th>
+                    <td>{{ pair.separation_arcsec|floatformat:2 }} arcsec</td>
+                </tr>
+            </table>
+
+            <br />
+
+            <img src="{{ img_url }}?ra={{ center_ra|stringformat:'r' }}&amp;dec={{ center_dec|stringformat:'r' }}&amp;scale=0.25&amp;width=448&amp;height=448" height="448" width="448" alt="SDSS image of pair {{ pair.id }}" />
+        </section>
+    {% endif %}
 
 {% endblock %}

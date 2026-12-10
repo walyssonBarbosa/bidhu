@@ -2,15 +2,22 @@
 
 {% block content %}
 
-	{% if pairs == -1 %}
-		<h1 class="page-header text-center">Empty Database</h1>
-		<p>Database is empty.</p>
-	{% elif pairs %}		
-		<h1 class="page-header text-center">New Pairs Identified</h1>
-		<p><a href="{% url 'view' 'pairs' %}">{{pairs}} pairs</a> were found by the tool.</p>	
-	{% else %}
-		<h1 class="page-header text-center">No Pair Identified</h1>
-		<p>The tool could not identify new pairs.</p>
-	{% endif %}
-	
+    {% if not total %}
+        <h1 class="page-header text-center">Empty Database</h1>
+        <p>Database is empty.</p>
+    {% elif not done %}
+        <h1 class="page-header text-center">Check for Pairs</h1>
+        <p>The tool will compare the {{ total }} galaxies in the database and store the pairs it has not stored yet.</p>
+        <form action="{% url 'check' %}" method="post">
+            {% csrf_token %}
+            <input type="submit" value="Check for Pairs" />
+        </form>
+    {% elif pairs %}
+        <h1 class="page-header text-center">New Pairs Identified</h1>
+        <p><a href="{% url 'view' 'pairs' %}">{{ pairs }} pair{{ pairs|pluralize }}</a> found by the tool.</p>
+    {% else %}
+        <h1 class="page-header text-center">No Pair Identified</h1>
+        <p>The tool could not identify new pairs.</p>
+    {% endif %}
+
 {% endblock %}
