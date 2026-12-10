@@ -26,6 +26,14 @@
                     <th>dec:</th>
                     <td>{{ galaxy.dec }}</td>
                 </tr>
+                {% if galaxy.radius != None %}<tr>
+                    <th>radius:</th>
+                    <td>{{ galaxy.radius|floatformat:2 }} arcsec</td>
+                </tr>{% endif %}
+                {% if galaxy.z != None %}<tr>
+                    <th>redshift:</th>
+                    <td>{{ galaxy.z|floatformat:5 }}{% if galaxy.z_err %} &plusmn; {{ galaxy.z_err|floatformat:5 }}{% endif %} ({% if galaxy.z_is_spec %}spectroscopic{% else %}photometric{% endif %})</td>
+                </tr>{% endif %}
             </table>
 
             <br />
@@ -48,6 +56,26 @@
                     <th>Angular separation:</th>
                     <td>{{ pair.separation_arcsec|floatformat:2 }} arcsec</td>
                 </tr>
+                <tr>
+                    <th>Status:</th>
+                    <td>{{ pair.get_status_display }}</td>
+                </tr>
+                {% if pair.rp_kpc != None %}<tr>
+                    <th>Projected separation:</th>
+                    <td>{{ pair.rp_kpc|floatformat:1 }} kpc</td>
+                </tr>{% endif %}
+                {% if pair.dv_kms != None %}<tr>
+                    <th>Velocity difference:</th>
+                    <td>{{ pair.dv_kms|floatformat:0 }} km/s</td>
+                </tr>{% endif %}
+                {% if pair.z_overlap != None %}<tr>
+                    <th>Redshift overlap:</th>
+                    <td>{{ pair.z_overlap|floatformat:3 }}</td>
+                </tr>{% endif %}
+                {% if pair.chance != None %}<tr>
+                    <th>Chance alignment:</th>
+                    <td>{% widthratio pair.chance 1 100 %}% of the pairs at this separation</td>
+                </tr>{% endif %}
             </table>
 
             <br />

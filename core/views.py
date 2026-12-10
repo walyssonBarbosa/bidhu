@@ -9,10 +9,12 @@ from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_http_methods
 
-from .forms import ContactForm, ImportDataForm
-from .models import Galaxy, Pair
+from dataclasses import asdict
+
+from .forms import ContactForm, DetectionForm, ImportDataForm
+from .models import Detection, Galaxy, Pair
 from .sdss import SDSSError, run_query
-from .services import detect_pairs, parse_catalog, save_galaxies
+from .services import DetectionParams, detect_pairs, parse_catalog, save_galaxies
 
 PAGE_SIZE = 100
 
@@ -64,16 +66,17 @@ def import_data(request):
             form.add_error("sql", str(exc))
             return render(request, "import_data.html", {"form": form})
 
-    rows, skipped = parse_catalog(text)
+    rows, skipped, fields = parse_catalog(text)
     if not rows:
         form.add_error(None, "No valid 'objID,ra,dec' line was found in the data.")
         return render(request, "import_data.html", {"form": form})
 
     context = {
         "done": True,
-        "galaxies": save_galaxies(rows),
+        "galaxies": save_galaxies(rows, fields),
         "read": len(rows),
         "skipped": skipped,
+        "extra": ", ".join(f for f in fields if f not in ("z_err", "z_is_spec")),
         "checked": form.cleaned_data["options"] == "impchec",
     }
     if context["checked"]:
@@ -85,8 +88,16 @@ def import_data(request):
 def check(request):
     total = Galaxy.objects.count()
     if request.method != "POST":
-        return render(request, "check.html", {"total": total})
-    return render(request, "check.html", {"total": total, "done": True, "pairs": detect_pairs()})
+        form = DetectionForm(initial=asdict(DetectionParams.current()))
+        return render(request, "check.html", {"total": total, "form": form})
+    form = DetectionForm(request.POST)
+    if not form.is_valid():
+        return render(request, "check.html", {"total": total, "form": form})
+    pairs = detect_pairs(DetectionParams.from_dict(form.cleaned_data))
+    return render(
+        request, "check.html",
+        {"total": total, "done": True, "pairs": pairs, "run": Detection.objects.first()},
+    )
 
 
 class _Echo:
@@ -94,20 +105,30 @@ class _Echo:
         return value
 
 
+def _text(value):
+    return "" if value is None else repr(value)
+
+
 def _pair_rows():
-    yield ["obj1", "ra1", "dec1", "obj2", "ra2", "dec2", "separacao"]
+    yield [
+        "obj1", "ra1", "dec1", "obj2", "ra2", "dec2", "separacao", "separacao_arcsec",
+        "rp_kpc", "dv_kms", "z_overlap", "chance", "status",
+    ]
     for p in Pair.objects.select_related("obj_one", "obj_two").iterator(chunk_size=2000):
         yield [
             p.obj_one.obj_id, repr(p.obj_one.ra), repr(p.obj_one.dec),
             p.obj_two.obj_id, repr(p.obj_two.ra), repr(p.obj_two.dec),
-            repr(p.distance),
+            repr(p.distance), f"{p.separation_arcsec:.4f}",
+            _text(p.rp_kpc), _text(p.dv_kms), _text(p.z_overlap), _text(p.chance), p.status,
         ]
 
 
 def _galaxy_rows():
-    yield ["objId", "ra", "dec"]
-    for obj_id, ra, dec in Galaxy.objects.values_list("obj_id", "ra", "dec").iterator(chunk_size=2000):
-        yield [obj_id, repr(ra), repr(dec)]
+    yield ["objID", "ra", "dec", "radius", "mag", "parentID", "z", "zErr", "z_is_spec"]
+    fields = ("obj_id", "ra", "dec", "radius", "mag", "parent_id", "z", "z_err", "z_is_spec")
+    for row in Galaxy.objects.values_list(*fields).iterator(chunk_size=2000):
+        yield [row[0], repr(row[1]), repr(row[2]), *(_text(v) for v in row[3:5]),
+               "" if row[5] is None else row[5], _text(row[6]), _text(row[7]), int(row[8])]
 
 
 EXPORTS = {"pairs": _pair_rows, "galaxies": _galaxy_rows}
@@ -132,7 +153,7 @@ def view(request, kind):
     else:
         raise Http404
     page = Paginator(queryset, PAGE_SIZE).get_page(request.GET.get("page"))
-    return render(request, "table.html", {"kind": kind, "page": page})
+    return render(request, "table.html", {"kind": kind, "page": page, "run": Detection.objects.first()})
 
 
 def display_galaxy(request, obj_id):

@@ -24,27 +24,29 @@ def angular_separation(ra1, dec1, ra2, dec2):
     return 2.0 * math.asin(min(1.0, math.sqrt(h)))
 
 
-def find_pairs(ra, dec, max_separation=ARCMIN):
+def find_pairs_arrays(ra, dec, max_separation=ARCMIN):
     """Find every pair of positions closer than ``max_separation`` (radians).
 
-    ``ra`` and ``dec`` are sequences in degrees. Returns a list of
-    ``(i, j, separation)`` with ``i < j`` and the separation in radians.
+    ``ra`` and ``dec`` are sequences in degrees. Returns three arrays
+    ``(i, j, separation)`` with ``i < j``, ordered by ``i`` then ``j``, and
+    the separation in radians.
 
     Positions become unit vectors and a k-d tree is searched by chord
     length, so the cost grows as n log n instead of the n**2 of comparing
     every combination.
     """
+    empty = (np.empty(0, dtype=np.intp), np.empty(0, dtype=np.intp), np.empty(0))
     ra = np.radians(np.asarray(ra, dtype=float))
     dec = np.radians(np.asarray(dec, dtype=float))
     if ra.size < 2:
-        return []
+        return empty
     cos_dec = np.cos(dec)
     xyz = np.column_stack((cos_dec * np.cos(ra), cos_dec * np.sin(ra), np.sin(dec)))
     chord = 2.0 * math.sin(min(max_separation, math.pi) / 2.0)
     # Search slightly wide, then apply the exact threshold below.
     candidates = cKDTree(xyz).query_pairs(chord * (1.0 + 1e-9) + 1e-15, output_type="ndarray")
     if len(candidates) == 0:
-        return []
+        return empty
     i, j = candidates[:, 0], candidates[:, 1]
     # Haversine on the candidates: exact even where the chord loses digits.
     h = (
@@ -53,7 +55,12 @@ def find_pairs(ra, dec, max_separation=ARCMIN):
     )
     separation = 2.0 * np.arcsin(np.minimum(1.0, np.sqrt(h)))
     keep = separation <= max_separation
-    return [
-        (int(a), int(b), float(s))
-        for a, b, s in zip(i[keep], j[keep], separation[keep])
-    ]
+    i, j, separation = i[keep], j[keep], separation[keep]
+    order = np.lexsort((j, i))
+    return i[order], j[order], separation[order]
+
+
+def find_pairs(ra, dec, max_separation=ARCMIN):
+    """Same as :func:`find_pairs_arrays`, as a list of ``(i, j, separation)``."""
+    i, j, separation = find_pairs_arrays(ra, dec, max_separation)
+    return [(int(a), int(b), float(s)) for a, b, s in zip(i, j, separation)]

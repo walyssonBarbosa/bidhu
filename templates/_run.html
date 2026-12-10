@@ -1,0 +1,6 @@
+{% if run %}
+<p class="text-muted">
+    Criterion: {% if run.params.criterion == 'angular' %}angular separation up to {{ run.params.max_sep_arcsec }}″{% elif run.params.criterion == 'size' %}separation up to {{ run.params.size_factor }} × (radius 1 + radius 2), or {{ run.params.max_sep_arcsec }}″ when a radius is missing{% else %}projected separation up to {{ run.params.rp_max_kpc }} kpc, redshifts not in disagreement{% endif %}{% if run.params.max_mag_diff != None %}; magnitude difference up to {{ run.params.max_mag_diff }}{% endif %}.
+    {% if run.expected_chance != None and run.pairs %}About {{ run.expected_chance|floatformat:0 }} of the {{ run.pairs }} pairs are expected from chance alignment alone.{% endif %}
+</p>
+{% endif %}

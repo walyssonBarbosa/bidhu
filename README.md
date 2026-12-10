@@ -28,10 +28,72 @@ Para acessar `/admin/`, crie um usuário com `python manage.py createsuperuser`.
 
 ## Formato do catálogo
 
-CSV com uma galáxia por linha: `objID,ra,dec`, com `ra` e `dec` em graus.
-Cabeçalho, a linha `#Table1` do SkyServer, linhas em branco e colunas extras
-são aceitos. Linhas inválidas ou repetidas são ignoradas e contadas na tela
-de resultado.
+CSV com uma galáxia por linha. As três primeiras colunas são `objID,ra,dec`
+(`ra` e `dec` em graus), a menos que o cabeçalho as nomeie em outra posição.
+A linha `#Table1` do SkyServer, linhas em branco e colunas desconhecidas são
+aceitas. Linhas inválidas ou repetidas são ignoradas e contadas na tela de
+resultado.
+
+Colunas opcionais, reconhecidas pelo nome no cabeçalho:
+
+| Cabeçalho | Significado | Para que serve |
+|---|---|---|
+| `petroRad_r` (ou `radius`) | raio angular, em segundos de arco | critério proporcional ao tamanho |
+| `r`, `g` ou `mag` | magnitude aparente | filtro por diferença de brilho |
+| `parentID` | objeto-pai do SDSS | descarta pedaços da mesma galáxia |
+| `z`, `zErr` | redshift espectroscópico | separação em kpc e diferença de velocidade |
+| `photoz`, `photozErr` | redshift fotométrico | usado quando não há espectro |
+
+Valores ausentes podem vir vazios, como `null` ou como -9999. Não use o nome
+`z` para a magnitude na banda z: ele é lido como redshift.
+
+Exemplo de consulta no SkyServer que traz todas as colunas (não foi testada
+contra o serviço; confira os nomes no Schema Browser):
+
+```sql
+SELECT g.objID, g.ra, g.dec, g.petroRad_r, g.r, g.parentID,
+       s.z AS z, s.zErr AS zErr, p.z AS photoz, p.zErr AS photozErr
+FROM Galaxy AS g
+LEFT JOIN SpecObj AS s
+       ON s.bestObjID = g.objID AND s.class = 'GALAXY' AND s.zWarning = 0
+LEFT JOIN Photoz AS p ON p.objID = g.objID
+WHERE g.clean = 1
+  AND g.ra BETWEEN 150 AND 160 AND g.dec BETWEEN -1 AND 1
+  AND g.r BETWEEN 14 AND 20
+```
+
+Reimportar um catálogo com novas colunas atualiza as galáxias já gravadas.
+
+## Critérios de detecção
+
+Em **Pairs → Check** escolhe-se como um par é definido. Cada execução
+substitui a tabela de pares.
+
+| Critério | Regra | Precisa de |
+|---|---|---|
+| Angular | separação ≤ limite fixo (padrão 60″, o método do TCC) | só `ra`, `dec` |
+| Tamanho | separação ≤ fator × (raio 1 + raio 2) | `petroRad_r` |
+| Físico | separação projetada ≤ 50 kpc e redshifts que não se contradizem | `z` ou `photoz` |
+
+Filtros opcionais, em qualquer critério: descartar pares do mesmo `parentID`
+e pares com diferença de magnitude acima de um limite.
+
+Cada par recebe ainda, quando os dados permitem:
+
+- **Separação projetada (kpc)** e **diferença de velocidade (km/s)**, com
+  ΛCDM plano (H0 = 70, Ωm = 0,3). Redshifts abaixo de 0,005 não geram
+  distância.
+- **Status**: *físico* (dois redshifts espectroscópicos, Δv ≤ 500 km/s e
+  separação dentro do limite), *projeção* (redshifts incompatíveis a mais de
+  3σ), *compatível* (o resto dos que têm redshift) ou *sem redshift*.
+- **Sobreposição de redshift**: integral de 2·P1·P2/(P1+P2) das duas
+  distribuições, de 0 a 1, como no método de pares fotométricos de
+  López-Sanjuan et al. (2015).
+- **Acaso**: fração dos pares àquela separação que o alinhamento casual
+  explica. É estimada deslocando cada galáxia em ascensão reta por 20 a 100
+  raios de busca, o que desfaz os pares reais e preserva a densidade. A
+  soma aparece no topo da tabela ("cerca de N dos M pares são esperados por
+  acaso"). Supõe densidade aproximadamente uniforme nessa escala.
 
 ## Configuração
 
@@ -42,7 +104,7 @@ Tudo é lido de variáveis de ambiente; nenhuma é obrigatória em desenvolvimen
 | `BIDHU_DEBUG` | `0` desliga o modo de depuração | `1` |
 | `BIDHU_SECRET_KEY` | chave do Django (obrigatória com `BIDHU_DEBUG=0`) | aleatória |
 | `BIDHU_ALLOWED_HOSTS` | domínios aceitos, separados por vírgula | vazio |
-| `BIDHU_MAX_SEP_ARCSEC` | separação máxima de um par, em segundos de arco | `60` |
+| `BIDHU_MAX_SEP_ARCSEC` | separação angular padrão de um par, em segundos de arco | `60` |
 | `BIDHU_SDSS_SQL_URL` | serviço de consulta SQL do SkyServer | DR18 |
 | `BIDHU_SDSS_IMG_URL` | serviço de recorte de imagem do SkyServer | DR18 |
 | `BIDHU_EMAIL_HOST_USER`, `BIDHU_EMAIL_HOST_PASSWORD`, `BIDHU_CONTACT_EMAIL` | envio do formulário de contato | console |
@@ -52,8 +114,9 @@ Tudo é lido de variáveis de ambiente; nenhuma é obrigatória em desenvolvimen
 - `core/astro.py`: separação angular pela forma de haversine da lei dos
   cossenos esférica, e busca de pares com árvore k-d sobre vetores unitários
   (custo n log n em vez de n²).
-- `core/services.py`: leitura do catálogo, gravação em lote e detecção de
-  pares sobre todo o banco.
+- `core/cosmology.py`: distância de diâmetro angular e diferença de velocidade.
+- `core/services.py`: leitura do catálogo, gravação em lote, critérios de
+  detecção e anotações de cada par.
 - `core/sdss.py`: consulta ao SkyServer.
 - `core/views.py` e `templates/`: a interface web.
 

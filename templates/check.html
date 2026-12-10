@@ -7,17 +7,36 @@
         <p>Database is empty.</p>
     {% elif not done %}
         <h1 class="page-header text-center">Check for Pairs</h1>
-        <p>The tool will compare the {{ total }} galaxies in the database and store the pairs it has not stored yet.</p>
-        <form action="{% url 'check' %}" method="post">
+        <p>The tool compares the {{ total }} galaxies in the database and replaces the stored pairs with the result.</p>
+        <form action="{% url 'check' %}" method="post" class="col-lg-8" style="float:none;padding-left:0">
             {% csrf_token %}
+            {{ form.non_field_errors }}
+            <div class="form-group">
+                <label>Criterion</label>
+                {% for radio in form.criterion %}<div class="radio">{{ radio }}</div>{% endfor %}
+                {{ form.criterion.errors }}
+            </div>
+            {% for field in form %}{% if field.name != 'criterion' %}
+            <div class="form-group">
+                {% if field.name == 'drop_same_parent' %}
+                <div class="checkbox"><label>{{ field }} {{ field.label }}</label></div>
+                {% else %}
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label> {{ field }}
+                {% endif %}
+                {% if field.help_text %}<p class="help-block">{{ field.help_text }}</p>{% endif %}
+                {{ field.errors }}
+            </div>
+            {% endif %}{% endfor %}
             <input type="submit" value="Check for Pairs" />
         </form>
     {% elif pairs %}
-        <h1 class="page-header text-center">New Pairs Identified</h1>
+        <h1 class="page-header text-center">Pairs Identified</h1>
         <p><a href="{% url 'view' 'pairs' %}">{{ pairs }} pair{{ pairs|pluralize }}</a> found by the tool.</p>
+        {% include "_run.html" %}
     {% else %}
         <h1 class="page-header text-center">No Pair Identified</h1>
-        <p>The tool could not identify new pairs.</p>
+        <p>No pair satisfies the chosen criterion.</p>
+        {% include "_run.html" %}
     {% endif %}
 
 {% endblock %}

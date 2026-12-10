@@ -6,9 +6,10 @@
         <h1 class="page-header text-center">{% if checked %}Galaxies Imported &amp; Pairs Checked{% else %}Galaxies Successfully Imported{% endif %}</h1>
         <p><a href="{% url 'view' 'galaxies' %}">{{ galaxies }} galaxies</a> were added to the database
         ({{ read }} read from the data{% if skipped %}, {{ skipped }} line{{ skipped|pluralize }} skipped as invalid or repeated{% endif %}).</p>
+        {% if extra %}<p>Optional columns found: {{ extra }}.</p>{% endif %}
         {% if checked %}
-        <p><a href="{% url 'view' 'pairs' %}">{{ pairs }} new pair{{ pairs|pluralize }}</a> identified,
-        comparing every galaxy in the database.</p>
+        <p><a href="{% url 'view' 'pairs' %}">{{ pairs }} pair{{ pairs|pluralize }}</a> in the whole database
+        with the current criterion (change it under Pairs, Check).</p>
         {% endif %}
     {% else %}
         <h1 class="page-header text-center">Import Galaxies</h1>

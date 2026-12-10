@@ -13,6 +13,7 @@
         {% if page.has_next %}
         <div style="float:right"><a href="?page={{ page.next_page_number }}"><i class="fa fa-arrow-right fa-fw"></i></a></div>
         {% endif %}
+        {% if kind == 'pairs' %}{% include "_run.html" %}{% endif %}
         <p class="text-center">Page {{ page.number }} of {{ page.paginator.num_pages }} ({{ page.paginator.count }} in total)</p>
         <div class="table-responsive">
             <table class="table">
@@ -22,6 +23,8 @@
                         <th>ID</th>
                         <th>Right Ascension (deg)</th>
                         <th>Declination (deg)</th>
+                        <th>Radius (arcsec)</th>
+                        <th>Redshift</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -30,6 +33,8 @@
                         <td><a href="{% url 'display_galaxy' galaxy.obj_id %}">{{ galaxy.obj_id }}</a></td>
                         <td>{{ galaxy.ra }}</td>
                         <td>{{ galaxy.dec }}</td>
+                        <td>{{ galaxy.radius|floatformat:2|default:"" }}</td>
+                        <td>{% if galaxy.z != None %}{{ galaxy.z|floatformat:4 }} {% if galaxy.z_is_spec %}(spec){% else %}(phot){% endif %}{% endif %}</td>
                     </tr>
                 {% endfor %}
                 </tbody>
@@ -39,8 +44,11 @@
                         <th>ID</th>
                         <th>OBJ01</th>
                         <th>OBJ02</th>
-                        <th>Angular Separation (arcsec)</th>
-                        <th>Angular Separation (rad)</th>
+                        <th>Separation (arcsec)</th>
+                        <th>Projected (kpc)</th>
+                        <th>&Delta;v (km/s)</th>
+                        <th>Status</th>
+                        <th>Chance</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -50,7 +58,10 @@
                         <td><a href="{% url 'display_galaxy' pair.obj_one.obj_id %}">{{ pair.obj_one }}</a></td>
                         <td><a href="{% url 'display_galaxy' pair.obj_two.obj_id %}">{{ pair.obj_two }}</a></td>
                         <td>{{ pair.separation_arcsec|floatformat:2 }}</td>
-                        <td>{{ pair.distance }}</td>
+                        <td>{{ pair.rp_kpc|floatformat:1|default:"" }}</td>
+                        <td>{{ pair.dv_kms|floatformat:0|default:"" }}</td>
+                        <td>{{ pair.get_status_display }}</td>
+                        <td>{% if pair.chance != None %}{% widthratio pair.chance 1 100 %}%{% endif %}</td>
                     </tr>
                 {% endfor %}
                 </tbody>

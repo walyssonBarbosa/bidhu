@@ -102,3 +102,20 @@ PAIR_MAX_SEPARATION_ARCSEC = float(os.environ.get("BIDHU_MAX_SEP_ARCSEC", "60"))
 
 # Largest catalogue accepted by the import form, in bytes.
 MAX_CATALOG_BYTES = 100 * 1024 * 1024
+
+# Defaults for pair detection (each run can override them on the Check page).
+DETECTION_DEFAULTS = {
+    "criterion": "angular",      # angular | size | physical
+    "max_sep_arcsec": PAIR_MAX_SEPARATION_ARCSEC,
+    "size_factor": 1.0,          # size: separation <= factor * (radius1 + radius2)
+    "rp_max_kpc": 50.0,          # physical: projected separation, kpc
+    "dv_max_kms": 500.0,         # line-of-sight velocity difference, km/s
+    "max_mag_diff": None,        # drop pairs whose magnitudes differ by more than this
+    "drop_same_parent": True,    # drop pairs deblended from the same SDSS parent
+}
+# Largest radius used by the size criterion, in arcseconds (guards against bad values).
+MAX_GALAXY_RADIUS_ARCSEC = 300.0
+# Redshifts below this are not used for distances (peculiar velocities dominate).
+MIN_DISTANCE_REDSHIFT = 0.005
+# Flat Lambda-CDM cosmology used to turn angles into kpc.
+COSMOLOGY = {"H0": 70.0, "Om0": 0.3}
