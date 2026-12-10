@@ -47,8 +47,9 @@ Colunas opcionais, reconhecidas pelo nome no cabeçalho:
 Valores ausentes podem vir vazios, como `null` ou como -9999. Não use o nome
 `z` para a magnitude na banda z: ele é lido como redshift.
 
-Exemplo de consulta no SkyServer que traz todas as colunas (não foi testada
-contra o serviço; confira os nomes no Schema Browser):
+Consulta no SkyServer que traz todas as colunas (o resultado dela para
+RA 150 a 152 e Dec 0 a 2, com r < 19, está em
+`data/sdss_ra150-152_dec0-2.csv`):
 
 ```sql
 SELECT g.objID, g.ra, g.dec, g.petroRad_r, g.r, g.parentID,
@@ -58,8 +59,8 @@ LEFT JOIN SpecObj AS s
        ON s.bestObjID = g.objID AND s.class = 'GALAXY' AND s.zWarning = 0
 LEFT JOIN Photoz AS p ON p.objID = g.objID
 WHERE g.clean = 1
-  AND g.ra BETWEEN 150 AND 160 AND g.dec BETWEEN -1 AND 1
-  AND g.r BETWEEN 14 AND 20
+  AND g.ra BETWEEN 150 AND 152 AND g.dec BETWEEN 0 AND 2
+  AND g.r BETWEEN 14 AND 19
 ```
 
 Reimportar um catálogo com novas colunas atualiza as galáxias já gravadas.
@@ -75,8 +76,13 @@ substitui a tabela de pares.
 | Tamanho | separação ≤ fator × (raio 1 + raio 2) | `petroRad_r` |
 | Físico | separação projetada ≤ 50 kpc e redshifts que não se contradizem | `z` ou `photoz` |
 
-Filtros opcionais, em qualquer critério: descartar pares do mesmo `parentID`
-e pares com diferença de magnitude acima de um limite.
+Filtros opcionais, em qualquer critério: limite de diferença de magnitude e
+descarte de pares do mesmo `parentID`. O segundo vem desligado: o SDSS
+costuma agrupar pares próximos reais sob o mesmo objeto-pai, e no campo de
+teste o filtro eliminou dois dos três pares confirmados por espectro.
+
+Raios acima de 40″ são ignorados: o SDSS grava valores fixos (43,76; 68,30;
+106,7; 166,5) quando o raio de Petrosian falha.
 
 Cada par recebe ainda, quando os dados permitem:
 
@@ -86,9 +92,10 @@ Cada par recebe ainda, quando os dados permitem:
 - **Status**: *físico* (dois redshifts espectroscópicos, Δv ≤ 500 km/s e
   separação dentro do limite), *projeção* (redshifts incompatíveis a mais de
   3σ), *compatível* (o resto dos que têm redshift) ou *sem redshift*.
-- **Sobreposição de redshift**: integral de 2·P1·P2/(P1+P2) das duas
-  distribuições, de 0 a 1, como no método de pares fotométricos de
-  López-Sanjuan et al. (2015).
+- **Concordância de redshift**: de 0 a 1, uma gaussiana na diferença dos
+  dois redshifts cuja largura soma as duas incertezas e a janela de
+  velocidade. Vale 1 quando coincidem; serve para espectroscópico e
+  fotométrico.
 - **Acaso**: fração dos pares àquela separação que o alinhamento casual
   explica. É estimada deslocando cada galáxia em ascensão reta por 20 a 100
   raios de busca, o que desfaz os pares reais e preserva a densidade. A

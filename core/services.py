@@ -166,7 +166,7 @@ class DetectionParams:
     rp_max_kpc: float = 50.0
     dv_max_kms: float = 500.0
     max_mag_diff: float | None = None
-    drop_same_parent: bool = True
+    drop_same_parent: bool = False
 
     @classmethod
     def from_dict(cls, data):
@@ -185,28 +185,6 @@ class DetectionParams:
 
 def _column(values):
     return np.array([np.nan if v is None else v for v in values], dtype=float)
-
-
-def _redshift_overlap(z1, e1, z2, e2):
-    """Overlap of two Gaussian redshift distributions, between 0 and 1.
-
-    Integral of 2 P1 P2 / (P1 + P2), the pair weight of the photometric
-    close-pair method of Lopez-Sanjuan et al. (2015): 1 when the two
-    distributions coincide, 0 when they do not touch.
-    """
-    out = np.empty(len(z1))
-    u = np.linspace(0.0, 1.0, 257)
-    for start in range(0, len(z1), 20000):
-        s = slice(start, start + 20000)
-        low = np.minimum(z1[s] - 5 * e1[s], z2[s] - 5 * e2[s])[:, None]
-        high = np.maximum(z1[s] + 5 * e1[s], z2[s] + 5 * e2[s])[:, None]
-        grid = low + (high - low) * u
-        p1 = np.exp(-0.5 * ((grid - z1[s, None]) / e1[s, None]) ** 2) / (e1[s, None] * math.sqrt(2 * math.pi))
-        p2 = np.exp(-0.5 * ((grid - z2[s, None]) / e2[s, None]) ** 2) / (e2[s, None] * math.sqrt(2 * math.pi))
-        total = p1 + p2
-        weight = np.divide(2.0 * p1 * p2, total, out=np.zeros_like(total), where=total > 0)
-        out[s] = np.trapezoid(weight, grid, axis=1)
-    return np.clip(out, 0.0, 1.0)
 
 
 def _chance_fraction(ra, dec, search, raw_sep, seed=0, repeats=5):
@@ -255,7 +233,7 @@ def detect_pairs(params=None):
                 and redshifts not in disagreement.
 
     Every pair is also annotated, where the data allow: projected
-    separation in kpc, velocity difference, redshift overlap, status and
+    separation in kpc, velocity difference, redshift agreement, status and
     the share of pairs at that separation expected by chance.
     """
     params = params or DetectionParams.current()
@@ -320,11 +298,13 @@ def detect_pairs(params=None):
     i, j, sep = i[keep], j[keep], sep[keep]
     rp, dv, status = rp[keep], dv[keep], status[keep]
 
-    overlap = np.full(len(i), np.nan)
-    with_err = np.isfinite(z[i]) & np.isfinite(z[j]) & (z_err[i] > 0) & (z_err[j] > 0)
-    if with_err.any():
-        a, b = i[with_err], j[with_err]
-        overlap[with_err] = _redshift_overlap(z[a], z_err[a], z[b], z_err[b])
+    # Agreement of the two redshifts, 1 when equal and falling to 0 as they
+    # separate: a Gaussian in the difference whose width combines both
+    # uncertainties and the velocity window. Works for spectroscopic and
+    # photometric redshifts alike.
+    zi, zj = z[i], z[j]
+    width2 = np.nan_to_num(z_err[i]) ** 2 + np.nan_to_num(z_err[j]) ** 2 + (params.dv_max_kms * (1.0 + (zi + zj) / 2.0) / C_KMS) ** 2
+    overlap = np.exp(-((zi - zj) ** 2) / (2.0 * width2))
 
     # Chance alignment is an angular notion; a redshift cut already removes it.
     chance = np.full(len(i), np.nan)

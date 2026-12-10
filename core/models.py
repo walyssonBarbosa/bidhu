@@ -40,7 +40,7 @@ class Pair(models.Model):
     distance = models.FloatField(help_text="Angular separation, radians")
     rp_kpc = models.FloatField(null=True, blank=True, help_text="Projected separation, kpc")
     dv_kms = models.FloatField(null=True, blank=True, help_text="Velocity difference, km/s")
-    z_overlap = models.FloatField(null=True, blank=True, help_text="Overlap of the two redshift distributions, 0 to 1")
+    z_overlap = models.FloatField(null=True, blank=True, help_text="Agreement of the two redshifts given their uncertainties, 0 to 1")
     chance = models.FloatField(null=True, blank=True, help_text="Share of pairs at this separation expected by chance")
     status = models.CharField(max_length=12, choices=STATUS, default=UNKNOWN)
 

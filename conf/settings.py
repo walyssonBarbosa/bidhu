@@ -111,10 +111,14 @@ DETECTION_DEFAULTS = {
     "rp_max_kpc": 50.0,          # physical: projected separation, kpc
     "dv_max_kms": 500.0,         # line-of-sight velocity difference, km/s
     "max_mag_diff": None,        # drop pairs whose magnitudes differ by more than this
-    "drop_same_parent": True,    # drop pairs deblended from the same SDSS parent
+    # SDSS puts blended neighbours under one parent, and real close pairs are
+    # blended: on a real 2x2 degree field this filter removed two of the three
+    # spectroscopically confirmed pairs. Off unless asked for.
+    "drop_same_parent": False,
 }
-# Largest radius used by the size criterion, in arcseconds (guards against bad values).
-MAX_GALAXY_RADIUS_ARCSEC = 300.0
+# Largest radius used by the size criterion, in arcseconds. SDSS reports fixed
+# values (43.76, 68.30, 106.7, 166.5) when the Petrosian radius fails.
+MAX_GALAXY_RADIUS_ARCSEC = 40.0
 # Redshifts below this are not used for distances (peculiar velocities dominate).
 MIN_DISTANCE_REDSHIFT = 0.005
 # Flat Lambda-CDM cosmology used to turn angles into kpc.

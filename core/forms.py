@@ -60,4 +60,5 @@ class DetectionForm(forms.Form):
     )
     drop_same_parent = forms.BooleanField(
         label="Drop pairs deblended from the same SDSS parent object", required=False,
+        help_text="Removes pieces of one galaxy, but also real close pairs, which SDSS usually blends under one parent.",
     )

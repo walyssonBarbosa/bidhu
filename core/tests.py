@@ -226,7 +226,7 @@ class CriteriaTests(TestCase):
 
     def test_size_criterion_scales_with_radius(self):
         save_galaxies([
-            G(1, 100.0, 0.0, radius=50.0), G(2, 100.0, offset(90), radius=50.0),   # big, 90" apart
+            G(1, 100.0, 0.0, radius=35.0), G(2, 100.0, offset(65), radius=35.0),   # big, 65" apart
             G(3, 200.0, 0.0, radius=5.0), G(4, 200.0, offset(30), radius=5.0),     # small, 30" apart
         ], ["radius"])
         detect_pairs(P())
@@ -249,6 +249,7 @@ class CriteriaTests(TestCase):
         self.assertEqual(detect_pairs(P()), 1)
         pair = self.pair()
         self.assertEqual(pair.status, Pair.PHYSICAL)
+        self.assertAlmostEqual(pair.z_overlap, 0.96, delta=0.02)     # 136 km/s inside a 500 km/s window
         self.assertAlmostEqual(pair.rp_kpc, 20 * 1.845, delta=0.3)
         self.assertAlmostEqual(pair.dv_kms, 136.2, delta=0.5)
         self.assertEqual(detect_pairs(P(criterion="physical")), 1)
@@ -285,11 +286,22 @@ class CriteriaTests(TestCase):
         same, apart, partial = Pair.objects.order_by("id")
         self.assertEqual((same.status, apart.status, partial.status),
                          (Pair.COMPATIBLE, Pair.NOT_PHYSICAL, Pair.COMPATIBLE))
-        self.assertAlmostEqual(same.z_overlap, 1.0, places=3)
+        self.assertAlmostEqual(same.z_overlap, 1.0, places=6)
         self.assertLess(apart.z_overlap, 1e-4)
         self.assertTrue(0.5 < partial.z_overlap < 0.95)
         # the physical criterion keeps what the redshifts do not rule out
         self.assertEqual(detect_pairs(P(criterion="physical")), 2)
+
+    def test_agreement_between_a_spectrum_and_a_photometric_redshift(self):
+        save_galaxies([
+            self.spec(1, 100.0, 0.0, 0.0945), self.phot(2, 100.0, offset(10), 0.0942, 0.02),
+            self.spec(3, 200.0, 0.0, 0.0945), self.phot(4, 200.0, offset(10), 0.1545, 0.02),
+        ], self.Z)
+        detect_pairs(P())
+        near, far = Pair.objects.order_by("id")
+        self.assertGreater(near.z_overlap, 0.99)
+        self.assertLess(far.z_overlap, 0.02)
+        self.assertEqual((near.status, far.status), (Pair.COMPATIBLE, Pair.COMPATIBLE))  # 3 sigma: not ruled out
 
     def test_no_redshift_is_unknown_and_not_physical(self):
         save_galaxies([G(1, 100.0, 0.0), G(2, 100.0, offset(10))])
@@ -303,9 +315,9 @@ class CriteriaTests(TestCase):
             G(3, 200.0, 0.0, parent_id=None, mag=15.0), G(4, 200.0, offset(10), parent_id=None, mag=18.0),
             G(5, 300.0, 0.0, parent_id=None, mag=15.0), G(6, 300.0, offset(10), parent_id=None, mag=None),
         ], ["parent_id", "mag"])
-        self.assertEqual(detect_pairs(P()), 2)                       # 1-2 share a parent
-        self.assertEqual(detect_pairs(P(drop_same_parent=False)), 3)
-        self.assertEqual(detect_pairs(P(max_mag_diff=1.5)), 1)       # 3-4 differ by 3 mag; 5-6 kept
+        self.assertEqual(detect_pairs(P()), 3)                       # kept by default
+        self.assertEqual(detect_pairs(P(drop_same_parent=True)), 2)  # 1-2 share a parent
+        self.assertEqual(detect_pairs(P(max_mag_diff=1.5, drop_same_parent=True)), 1)   # 3-4 differ by 3 mag
         self.assertEqual(self.ids(), {(5, 6)})
 
     def test_chance_is_high_in_a_random_field_and_low_for_real_pairs(self):
@@ -453,3 +465,30 @@ class ViewTests(TestCase):
         pairs = b"".join(self.client.get(reverse("download", args=["pairs"])).streaming_content).decode()
         self.assertIn("rp_kpc,dv_kms,z_overlap,chance,status", pairs.splitlines()[0])
         self.assertTrue(pairs.splitlines()[1].endswith(",physical"))
+
+
+class RealFieldTests(TestCase):
+    """SDSS galaxies with r < 19 in RA 150-152, Dec 0-2 (SkyServer query of the README)."""
+
+    FIELD = Path(settings.BASE_DIR) / "data" / "sdss_ra150-152_dec0-2.csv"
+
+    def test_real_sdss_field(self):
+        rows, skipped, fields = parse_catalog(self.FIELD.read_text())
+        self.assertEqual((len(rows), skipped), (1498, 0))
+        self.assertEqual(fields, ["radius", "mag", "parent_id", "z", "z_err", "z_is_spec"])
+        self.assertEqual(sum(1 for r in rows if r["z_is_spec"]), 443)
+        self.assertEqual(sum(1 for r in rows if r["z"] is None), 23)      # -9999 and empty
+        save_galaxies(rows, fields)
+
+        self.assertEqual(detect_pairs(P()), 387)
+        run = Detection.objects.first()
+        self.assertTrue(0.55 < run.expected_chance / run.pairs < 0.8)
+        confirmed = {(p.obj_one.obj_id, p.obj_two.obj_id) for p in Pair.objects.filter(status=Pair.PHYSICAL)}
+        self.assertEqual(len(confirmed), 3)
+
+        # the same-parent filter throws away two of the three confirmed pairs
+        detect_pairs(P(drop_same_parent=True))
+        self.assertEqual(Pair.objects.filter(status=Pair.PHYSICAL).count(), 1)
+
+        self.assertEqual(detect_pairs(P(criterion="physical")), 65)
+        self.assertEqual(Pair.objects.filter(status=Pair.PHYSICAL).count(), 3)
